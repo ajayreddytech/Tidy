@@ -124,6 +124,10 @@ export function createPages(uid: string, pages: { id: string; name: string; orde
   ]));
 }
 
+/** Puts pages in a new order as one change, so a single Ctrl+Z undoes the whole move. */
+export const reorderPages = (uid: string, updates: { id: string; order: number }[]) =>
+  commit(updates.map(u => ({ update: pageRef(uid, u.id), data: { order: u.order } })));
+
 export const updatePage = (uid: string, id: string, data: Partial<Omit<Page, 'id'>>) =>
   commit([{ update: pageRef(uid, id), data: data.name === undefined ? data : { ...data, name: titleCase(data.name) } }]);
 

@@ -1,11 +1,11 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { auth, configured, leave, signIn } from './firebase.ts';
 import { AI_INSTRUCTIONS } from './instructions.ts';
 import { buildTree, toTasks, type Outline, type Task } from './outline.ts';
 import { PasteDialog, type PasteMode } from './PasteDialog.tsx';
 import {
-  canUndo, changeTasks, createPages, destroyPage, newId, undo, updatePage, watchPages, watchTasks, type Page, type Snapshot,
+  canUndo, changeTasks, createPages, destroyPage, newId, reorderPages, undo, updatePage, watchPages, watchTasks, type Page, type Snapshot,
 } from './store.ts';
 import { ConfirmButton, TaskList } from './TaskList.tsx';
 import { EditableText, Icon, Logo, NotifyProvider, copyText, message, useNotify } from './ui.tsx';
@@ -116,6 +116,96 @@ function Workspace({ user }: { user: User }) {
     say(`“${p.name}” moved to Deleted pages.`, () => { save(updatePage(uid, p.id, { deletedAt: null })); open(p.id); });
   };
 
+  // Long-press a page in the side list, then drag it up or down. Letting go saves the new order.
+  // Moving before the hold finishes cancels it, so ordinary taps and scrolling still work.
+  const HOLD_MS = 450;
+  const list = useRef<HTMLUListElement>(null);
+  const stopPageDrag = useRef<(() => void) | null>(null);
+  const movedPage = useRef(false);
+  const activeNow = useRef(active);
+  useEffect(() => { activeNow.current = active; });
+  useEffect(() => () => stopPageDrag.current?.(), []);
+
+  const reorder = (id: string, target: string, where: 'before' | 'after') => {
+    const ids = activeNow.current.map(p => p.id).filter(x => x !== id);
+    ids.splice(ids.indexOf(target) + (where === 'after' ? 1 : 0), 0, id);
+    const updates = ids.flatMap((pid, i) => {
+      const p = activeNow.current.find(q => q.id === pid);
+      return p && p.order !== i + 1 ? [{ id: pid, order: i + 1 }] : [];
+    });
+    if (updates.length) save(reorderPages(uid, updates));
+  };
+
+  const onPageDown = (e: PointerEvent<HTMLLIElement>, id: string) => {
+    if (e.button !== 0 || stopPageDrag.current || (e.target as HTMLElement).closest('button, input')) return;
+    movedPage.current = false;
+    const row = e.currentTarget, ul = list.current!, nav = ul.closest<HTMLElement>('nav')!;
+    const startX = e.clientX, startY = e.clientY;
+    let x = startX, y = startY, over: HTMLElement | null = null, zone: 'before' | 'after' = 'after';
+    let dragging = false, timer = 0;
+
+    const aim = () => {
+      over?.removeAttribute('data-drop');
+      over = null;
+      const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('.page-link[data-id]') ?? null;
+      if (!hit || hit === row || !ul.contains(hit)) return;
+      const box = hit.getBoundingClientRect();
+      zone = y < box.top + box.height / 2 ? 'before' : 'after';
+      over = hit;
+      hit.dataset.drop = zone;
+    };
+    const scroll = setInterval(() => {
+      if (!dragging) return;
+      const r = nav.getBoundingClientRect();
+      const by = y < r.top + 60 ? -10 : y > r.bottom - 60 ? 10 : 0;
+      if (by) { nav.scrollTop += by; aim(); }
+    }, 16);
+    const stop = () => {
+      clearTimeout(timer);
+      clearInterval(scroll);
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', finish);
+      removeEventListener('pointercancel', stop);
+      removeEventListener('keydown', escape);
+      removeEventListener('touchmove', blockScroll);
+      removeEventListener('contextmenu', blockMenu);
+      row.classList.remove('dragging');
+      document.body.classList.remove('is-dragging');
+      over?.removeAttribute('data-drop');
+      stopPageDrag.current = null;
+    };
+    const move = (ev: globalThis.PointerEvent) => {
+      x = ev.clientX; y = ev.clientY;
+      if (!dragging) { if (Math.hypot(x - startX, y - startY) > 8) stop(); return; }
+      aim();
+    };
+    const finish = () => {
+      const target = over, wasDragging = dragging, where = zone;
+      stop();
+      if (!wasDragging) return;
+      movedPage.current = true; // the click that may follow this release is ignored
+      if (target?.dataset.id) reorder(id, target.dataset.id, where);
+    };
+    const escape = (ev: globalThis.KeyboardEvent) => { if (ev.key === 'Escape') stop(); };
+    const blockScroll = (ev: TouchEvent) => { if (dragging) ev.preventDefault(); };
+    const blockMenu = (ev: Event) => ev.preventDefault();
+
+    timer = window.setTimeout(() => {
+      dragging = true;
+      row.classList.add('dragging');
+      document.body.classList.add('is-dragging');
+      navigator.vibrate?.(15);
+      aim();
+    }, HOLD_MS);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', finish);
+    addEventListener('pointercancel', stop);
+    addEventListener('keydown', escape);
+    addEventListener('touchmove', blockScroll, { passive: false });
+    addEventListener('contextmenu', blockMenu);
+    stopPageDrag.current = stop;
+  };
+
   const body = error ? <main className="center"><h1>Could not <em>load</em></h1><p className="error">{error}</p></main>
     : !pages.ready ? <main className="center"><p>Loading your pages…</p></main>
     : page ? <PageView key={page.id} uid={uid} page={page} pagesSaving={pages.saving}
@@ -143,12 +233,14 @@ function Workspace({ user }: { user: User }) {
         <button type="button" className="collapse-btn" aria-label="Hide pages" title="Hide pages" onClick={() => { setPeek(false); toggleSide(true); }}><Icon name="sidebar" /></button>
         <Brand compact />
         <p className="eyebrow">Pages</p>
-        <ul>
+        <ul ref={list}>
           {active.map(p => (
-            <li key={p.id} className={'page-link' + (p.id === page?.id ? ' on' : '')}>
+            <li key={p.id} data-id={p.id} className={'page-link' + (p.id === page?.id ? ' on' : '')}
+              onPointerDown={e => onPageDown(e, p.id)}>
               {renaming === p.id
                 ? <RenameField name={p.name} onSave={name => save(updatePage(uid, p.id, { name }))} onDone={() => setRenaming(null)} />
-                : <a href={'#' + p.id} aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setMenu(false)}>{p.name}</a>}
+                : <a href={'#' + p.id} aria-current={p.id === page?.id ? 'page' : undefined}
+                    onClick={e => { if (movedPage.current) { e.preventDefault(); movedPage.current = false; return; } setMenu(false); }}>{p.name}</a>}
               <button type="button" className="icon rename" title="Rename page" aria-label={`Rename ${p.name}`} onClick={() => setRenaming(p.id)}><Icon name="pencil" /></button>
               <ConfirmButton className="icon del" label={`Delete page ${p.name}`} idle="×" sure="Delete?" onConfirm={() => removePage(p)} />
             </li>
