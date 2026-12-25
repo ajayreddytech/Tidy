@@ -82,12 +82,19 @@ function syncCache(colPath: string, docs: { ref: DocumentReference; data: () => 
   for (const d of docs) cache.set(d.ref.path, d.data());
 }
 
+/** Existing text is shown in the house casing too, so older titles and names match new ones. */
+const casedText = <T extends object>(item: T): T => ({
+  ...item,
+  ...('title' in item && typeof item.title === 'string' ? { title: titleCase(item.title) } : {}),
+  ...('name' in item && typeof item.name === 'string' ? { name: titleCase(item.name) } : {}),
+});
+
 function watch<T>(col: ReturnType<typeof collection>, next: (s: Snapshot<T>) => void, fail: (e: Error) => void) {
   return onSnapshot(col, { includeMetadataChanges: true }, snap => {
     // An empty answer from the device cache only means nothing has loaded yet, so it does not replace the copy.
     if (!snap.metadata.fromCache || !snap.empty) syncCache(col.path, snap.docs);
     next({
-      items: snap.docs.map(d => ({ id: d.id, ...d.data() }) as T),
+      items: snap.docs.map(d => casedText({ id: d.id, ...d.data() }) as T),
       ready: !snap.metadata.fromCache || !snap.empty || !navigator.onLine,
       saving: snap.metadata.hasPendingWrites,
     });
