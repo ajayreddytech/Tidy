@@ -98,6 +98,7 @@ ul.sub{margin:2px 0 6px 30px;padding-left:14px;border-left:1px solid var(--line)
 .page-link a{flex:1;min-width:0;padding:9px 10px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
 .page-link.on a{font-weight:600}
 .page-link .icon{opacity:0;flex:none}
+.rename-input{flex:1;min-width:0;margin:3px 0 3px 6px;padding:6px 8px;border:1px solid var(--accent);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;outline:none}
 .page-link:hover .icon,.page-link:focus-within .icon,.page-link .armed{opacity:1}
 .new-page{display:flex;align-items:center;gap:8px;margin:6px 0 20px;padding:9px 10px;border:0;border-radius:10px;background:none;color:var(--accent);font:inherit;font-weight:500;cursor:pointer}
 .new-page:hover{background:var(--card)}
@@ -113,6 +114,16 @@ h1 .name:focus{box-shadow:0 0 0 1px var(--line-strong);background:var(--card)}
 .status{margin-bottom:0}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .toolbar.small{gap:6px 18px;margin-top:14px}
+/* Icon-only task actions. Each keeps a title and aria-label, so the name shows on hover. */
+.toolbar.tools{align-items:center;gap:8px;margin-top:18px}
+.tool{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--soft);cursor:pointer;transition:border-color .2s,color .2s,background .2s}
+.tool .svg{width:18px;height:18px}
+.tool:hover{border-color:var(--accent);color:var(--ink)}
+.tool.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tool.main:hover{color:var(--on-accent);opacity:.9}
+.tool[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.tool.danger:hover,.tool.danger.armed{color:#fff;background:var(--danger);border-color:var(--danger)}
+.tool.armed{width:auto;padding:0 12px;font-size:13px;font-weight:600}
 .svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-weight:500;cursor:pointer}
 .btn:hover{border-color:var(--accent)}
@@ -173,6 +184,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
   .collapse-btn .svg,.expand-btn .svg{width:18px;height:18px}
   .shell.collapsed{grid-template-columns:minmax(0,1fr)}
   .shell.collapsed .side{display:none}
+  /* Hover preview: the list slides over the page without moving it. */
+  .shell.collapsed.peek .side{display:flex;position:fixed;top:0;left:0;bottom:0;height:100dvh;width:250px;z-index:21;box-shadow:var(--shadow)}
   .shell.collapsed .expand-btn{display:grid;place-items:center;position:fixed;z-index:22;top:12px;left:12px;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--shadow)}
 }
 

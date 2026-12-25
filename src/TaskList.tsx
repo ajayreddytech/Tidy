@@ -1,13 +1,17 @@
 import {
   createContext, useContext, useEffect, useMemo, useRef, useState,
-  type KeyboardEvent, type PointerEvent, type SubmitEvent,
+  type KeyboardEvent, type PointerEvent, type ReactNode, type SubmitEvent,
 } from 'react';
 import { flatten, type Task, type TaskNode } from './outline.ts';
 import { changeTasks, newId } from './store.ts';
 import { EditableText, useNotify } from './ui.tsx';
 
 type Zone = 'before' | 'after' | 'inside';
+
+/** Finished means ticked and every subtask under it is ticked too. Only finished tasks leave the list. */
+const finished = (n: TaskNode): boolean => n.done && n.children.every(finished);
 interface Actions {
+  showDone: boolean;
   adding: string | null;
   setAdding: (id: string | null) => void;
   add: (parent: string | null, title: string) => void;
@@ -19,7 +23,9 @@ interface Actions {
 }
 const ActionsContext = createContext<Actions>(null!);
 
-export function TaskList({ uid, pageId, tree }: { uid: string; pageId: string; tree: TaskNode[] }) {
+export function TaskList({ uid, pageId, tree, showDone }: { uid: string; pageId: string; tree: TaskNode[]; showDone: boolean }) {
+  // Finished tasks leave the list unless the user asks to see them.
+  const visibleTop = showDone ? tree : tree.filter(n => !finished(n));
   const { say, save } = useNotify();
   const [adding, setAdding] = useState<string | null>(null);
   const root = useRef<HTMLUListElement>(null);
@@ -120,7 +126,7 @@ export function TaskList({ uid, pageId, tree }: { uid: string; pageId: string; t
   };
 
   const actions: Actions = {
-    adding, setAdding, onGrip, onGripKey,
+    showDone, adding, setAdding, onGrip, onGripKey,
     add: (parent, title) => {
       const level = parent ? nodes.get(parent)?.children ?? [] : tree;
       const order = level.reduce((m, n) => Math.max(m, n.order), 0) + 1;
@@ -143,7 +149,8 @@ export function TaskList({ uid, pageId, tree }: { uid: string; pageId: string; t
   return (
     <ActionsContext value={actions}>
       <div>
-        <ul ref={root}>{tree.map(n => <Node key={n.id} node={n} top />)}</ul>
+        {tree.length > 0 && !visibleTop.length && <p className="empty">Everything here is ticked off. Show completed to review it.</p>}
+        <ul ref={root}>{visibleTop.map(n => <Node key={n.id} node={n} top />)}</ul>
         <div className="endzone" />
       </div>
       <AddForm className="newgoal" placeholder="Add a task" onAdd={t => actions.add(null, t)} mark="+" />
@@ -154,6 +161,7 @@ export function TaskList({ uid, pageId, tree }: { uid: string; pageId: string; t
 function Node({ node, top = false }: { node: TaskNode; top?: boolean }) {
   const a = useContext(ActionsContext);
   const kids = node.children;
+  const visibleKids = a.showDone ? kids : kids.filter(k => !finished(k));
   return (
     <li>
       <div className={'row' + (node.done ? ' done' : '') + (top ? ' top' : '')} data-id={node.id}>
@@ -176,7 +184,7 @@ function Node({ node, top = false }: { node: TaskNode; top?: boolean }) {
         <AddForm className="subadd" placeholder="Add a subtask" mark="–" focus
           onAdd={t => a.add(node.id, t)} onCancel={() => a.setAdding(null)} />
       )}
-      {kids.length > 0 && <ul className="sub">{kids.map(k => <Node key={k.id} node={k} />)}</ul>}
+      {visibleKids.length > 0 && <ul className="sub">{visibleKids.map(k => <Node key={k.id} node={k} />)}</ul>}
     </li>
   );
 }
@@ -204,7 +212,7 @@ function AddForm({ className, placeholder, mark, focus, onAdd, onCancel }: {
 
 /** Needs a second click within three seconds. */
 export function ConfirmButton({ className, label, idle, sure, onConfirm }: {
-  className: string; label: string; idle: string; sure: string; onConfirm: () => void;
+  className: string; label: string; idle: ReactNode; sure: string; onConfirm: () => void;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {

@@ -1,11 +1,11 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { auth, configured, leave, signIn } from './firebase.ts';
 import { AI_INSTRUCTIONS } from './instructions.ts';
 import { buildTree, flatten, toOutline, toTasks, type Outline, type Task } from './outline.ts';
 import { PasteDialog, type PasteMode } from './PasteDialog.tsx';
 import {
-  changeTasks, createPages, destroyPage, newId, updatePage, watchPages, watchTasks, type Page, type Snapshot,
+  canUndo, changeTasks, createPages, destroyPage, newId, undo, updatePage, watchPages, watchTasks, type Page, type Snapshot,
 } from './store.ts';
 import { ConfirmButton, TaskList } from './TaskList.tsx';
 import { EditableText, Icon, Logo, NotifyProvider, copyText, message, useNotify } from './ui.tsx';
@@ -71,7 +71,14 @@ function Workspace({ user }: { user: User }) {
   const [error, setError] = useState('');
   const [menu, setMenu] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const toggleSide = (on: boolean) => { setCollapsed(on); saveCollapsed(on); };
+  // While hidden, hovering the show button slides the list out; moving away tucks it back in. A click keeps it open.
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef(0);
+  const peekOpen = () => { clearTimeout(peekTimer.current); setPeek(true); };
+  const peekClose = () => { clearTimeout(peekTimer.current); peekTimer.current = window.setTimeout(() => setPeek(false), 200); };
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
   const [pasting, setPasting] = useState(false);
   const hash = useHash();
   useEffect(() => watchPages(uid, setPages, e => setError(message(e))), [uid]);
@@ -81,6 +88,20 @@ function Workspace({ user }: { user: User }) {
   const page = active.find(p => p.id === hash) ?? active[0] ?? null;
   const nextOrder = sorted.reduce((m, p) => Math.max(m, p.order), 0) + 1;
   useEffect(() => { document.title = page ? `${page.name} · Tidy` : 'Tidy'; }, [page?.name]);
+
+  // Ctrl+Z (Cmd+Z on Mac) undoes the last change to the pages and tasks. Inside a text box it keeps its normal text undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+      e.preventDefault();
+      if (!canUndo()) { say('Nothing to undo.'); return; }
+      undo().then(() => say('Undone.'), e2 => say('Could not undo: ' + message(e2)));
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [say]);
 
   const make = (lists: { name: string; tasks: Task[] }[]) => {
     const made = lists.map((l, i) => ({ ...l, id: newId(), order: nextOrder + i }));
@@ -113,18 +134,22 @@ function Workspace({ user }: { user: User }) {
     );
 
   return (
-    <div className={'shell' + (collapsed ? ' collapsed' : '')}>
+    <div className={'shell' + (collapsed ? ' collapsed' : '') + (collapsed && peek ? ' peek' : '')}>
       <button type="button" className="menu-btn" aria-label="Pages" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button>
-      <button type="button" className="expand-btn" aria-label="Show pages" title="Show pages" onClick={() => toggleSide(false)}><Icon name="sidebar" /></button>
+      <button type="button" className="expand-btn" aria-label="Show pages" title="Show pages"
+        onMouseEnter={peekOpen} onMouseLeave={peekClose} onClick={() => { setPeek(false); toggleSide(false); }}><Icon name="sidebar" /></button>
       {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-      <nav className={'side' + (menu ? ' open' : '')} aria-label="Pages">
-        <button type="button" className="collapse-btn" aria-label="Hide pages" title="Hide pages" onClick={() => toggleSide(true)}><Icon name="sidebar" /></button>
+      <nav className={'side' + (menu ? ' open' : '')} aria-label="Pages" onMouseEnter={peekOpen} onMouseLeave={peekClose}>
+        <button type="button" className="collapse-btn" aria-label="Hide pages" title="Hide pages" onClick={() => { setPeek(false); toggleSide(true); }}><Icon name="sidebar" /></button>
         <Brand compact />
         <p className="eyebrow">Pages</p>
         <ul>
           {active.map(p => (
             <li key={p.id} className={'page-link' + (p.id === page?.id ? ' on' : '')}>
-              <a href={'#' + p.id} aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setMenu(false)}>{p.name}</a>
+              {renaming === p.id
+                ? <RenameField name={p.name} onSave={name => save(updatePage(uid, p.id, { name }))} onDone={() => setRenaming(null)} />
+                : <a href={'#' + p.id} aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setMenu(false)}>{p.name}</a>}
+              <button type="button" className="icon rename" title="Rename page" aria-label={`Rename ${p.name}`} onClick={() => setRenaming(p.id)}><Icon name="pencil" /></button>
               <ConfirmButton className="icon del" label={`Delete page ${p.name}`} idle="×" sure="Delete?" onConfirm={() => removePage(p)} />
             </li>
           ))}
@@ -164,7 +189,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function CopyInstructions() {
+function CopyInstructions({ iconOnly = false }: { iconOnly?: boolean }) {
   const { say } = useNotify();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -172,10 +197,34 @@ function CopyInstructions() {
     const t = setTimeout(() => setCopied(false), 2500);
     return () => clearTimeout(t);
   }, [copied]);
+  const copy = () => copyText(AI_INSTRUCTIONS).then(() => setCopied(true), e => say(message(e)));
+  if (iconOnly) {
+    return (
+      <button type="button" className="tool main" title="Copy AI instructions" aria-label={copied ? 'Copied' : 'Copy AI instructions'} onClick={copy}>
+        <Icon name={copied ? 'check' : 'copy'} />
+      </button>
+    );
+  }
   return (
-    <button type="button" className="btn main" onClick={() => copyText(AI_INSTRUCTIONS).then(() => setCopied(true), e => say(message(e)))}>
+    <button type="button" className="btn main" onClick={copy}>
       <Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy AI instructions'}
     </button>
+  );
+}
+
+/** Inline rename for a page in the side list. Enter or leaving the box saves; Escape cancels. */
+function RenameField({ name, onSave, onDone }: { name: string; onSave: (v: string) => void; onDone: () => void }) {
+  const [text, setText] = useState(name);
+  const finish = (keep: boolean) => {
+    const next = text.replace(/\s+/g, ' ').trim();
+    if (keep && next && next !== name) onSave(next);
+    onDone();
+  };
+  return (
+    <input className="rename-input" type="text" value={text} aria-label={`Rename ${name}`} autoFocus
+      onChange={e => setText(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); }}
+      onBlur={() => finish(true)} />
   );
 }
 
@@ -199,6 +248,7 @@ function PageView({ uid, page, pagesSaving, onNewFrom, onDuplicate, onDelete }: 
   const [tasks, setTasks] = useState<Snapshot<Task>>({ items: [], ready: false, saving: false });
   const [error, setError] = useState('');
   const [pasting, setPasting] = useState(false);
+  const [showDone, setShowDone] = useState(false);
   useEffect(() => watchTasks(uid, page.id, setTasks, e => setError(message(e))), [uid, page.id]);
 
   const tree = useMemo(() => buildTree(tasks.items), [tasks.items]);
@@ -238,21 +288,22 @@ function PageView({ uid, page, pagesSaving, onNewFrom, onDuplicate, onDelete }: 
           <div className="count">{total ? `${done} of ${total} done` : 'Nothing yet'}</div>
         </div>
         <p className="status">{!online ? 'Offline. Changes are kept on this device and sync when you reconnect.' : !tasks.ready ? 'Loading…' : tasks.saving || pagesSaving ? 'Saving…' : 'Saved'}</p>
-        <div className="toolbar">
-          <CopyInstructions />
-          <button type="button" className="btn" disabled={!tasks.ready} onClick={() => setPasting(true)}><Icon name="paste" />Paste AI's answer</button>
-        </div>
-        <div className="toolbar small">
-          <button type="button" className="link" disabled={!total} onClick={() => copyText(toOutline(page.name, tree)).then(() => say(`Copied ${flatten(tree).length} tasks as text.`), e => say(message(e)))}>Copy this list</button>
-          <button type="button" className="link" disabled={!tasks.ready} onClick={duplicate}>Duplicate page</button>
-          <button type="button" className="link" disabled={!done} onClick={untick}>Untick all</button>
-          <ConfirmButton className="link danger" label="Delete this page" idle="Delete page" sure="Delete page?" onConfirm={onDelete} />
+        <div className="toolbar tools">
+          <CopyInstructions iconOnly />
+          <button type="button" className="tool" title="Paste AI's answer" aria-label="Paste AI's answer" disabled={!tasks.ready} onClick={() => setPasting(true)}><Icon name="paste" /></button>
+          <button type="button" className="tool" title="Copy this list" aria-label="Copy this list" disabled={!total}
+            onClick={() => copyText(toOutline(page.name, tree)).then(() => say(`Copied ${flatten(tree).length} tasks as text.`), e => say(message(e)))}><Icon name="list" /></button>
+          <button type="button" className="tool" title="Duplicate page" aria-label="Duplicate page" disabled={!tasks.ready} onClick={duplicate}><Icon name="layers" /></button>
+          <button type="button" className="tool" title={showDone ? 'Hide completed' : `Show completed (${done})`} aria-label={showDone ? 'Hide completed' : 'Show completed'}
+            aria-pressed={showDone} disabled={!done} onClick={() => setShowDone(!showDone)}><Icon name={showDone ? 'eyeOff' : 'eye'} /></button>
+          <button type="button" className="tool" title="Untick all" aria-label="Untick all" disabled={!done} onClick={untick}><Icon name="undo" /></button>
+          <ConfirmButton className="tool danger" label="Delete this page" idle={<Icon name="trash" />} sure="Delete?" onConfirm={onDelete} />
         </div>
       </header>
       {error ? <p className="error" role="alert">{error}</p> : tasks.ready && (
         <>
           {!total && <p className="empty">Begin with one task below.</p>}
-          <TaskList uid={uid} pageId={page.id} tree={tree} />
+          <TaskList uid={uid} pageId={page.id} tree={tree} showDone={showDone} />
         </>
       )}
       {pasting && <PasteDialog pageName={page.name} pageEmpty={!total} onClose={() => setPasting(false)} onUse={onUse} />}

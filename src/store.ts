@@ -22,8 +22,43 @@ const pagesCol = (uid: string) => collection(db, 'users', uid, 'pages');
 const pageRef = (uid: string, id: string) => doc(pagesCol(uid), id);
 const tasksCol = (uid: string, page: string) => collection(pageRef(uid, page), 'tasks');
 
+// A copy of every page and task loaded on this device, keyed by document path.
+// It lets each write remember how to put the old version back, so Ctrl+Z can undo it.
+const cache = new Map<string, DocumentData>();
+const history: Op[][] = [];
+const HISTORY_LIMIT = 200;
+
+const refOf = (op: Op) => ('set' in op ? op.set : 'update' in op ? op.update : op.remove);
+
+/** The operations that would restore what these changes are about to overwrite. */
+function undoFor(ops: Op[]): Op[] {
+  const undo: Op[] = [], seen = new Set<string>();
+  for (const op of ops) {
+    const ref = refOf(op);
+    if (seen.has(ref.path)) continue;
+    seen.add(ref.path);
+    const before = cache.get(ref.path);
+    undo.push(before ? { set: ref, data: before } : { remove: ref });
+  }
+  return undo;
+}
+
+function applyToCache(ops: Op[]) {
+  for (const op of ops) {
+    const path = refOf(op).path;
+    if ('set' in op) cache.set(path, { ...op.data });
+    else if ('update' in op) cache.set(path, { ...(cache.get(path) ?? {}), ...op.data });
+    else cache.delete(path);
+  }
+}
+
 /** Applied on this device at once; the promise settles when the server has it. */
-async function commit(ops: Op[]) {
+async function commit(ops: Op[], record = true) {
+  if (record && ops.length) {
+    history.push(undoFor(ops));
+    if (history.length > HISTORY_LIMIT) history.shift();
+  }
+  applyToCache(ops);
   const sends: Promise<void>[] = [];
   for (let i = 0; i < ops.length; i += 400) {
     const batch = writeBatch(db);
@@ -37,14 +72,35 @@ async function commit(ops: Op[]) {
   await Promise.all(sends);
 }
 
-function watch<T>(col: ReturnType<typeof collection>, next: (s: Snapshot<T>) => void, fail: (e: Error) => void) {
-  return onSnapshot(col, { includeMetadataChanges: true }, snap => next({
-    items: snap.docs.map(d => ({ id: d.id, ...d.data() }) as T),
-    // An empty answer from the device cache only means nothing has loaded yet.
-    ready: !snap.metadata.fromCache || !snap.empty || !navigator.onLine,
-    saving: snap.metadata.hasPendingWrites,
-  }), fail);
+/** Bring the copy of one collection up to date with what the server says it holds. */
+function syncCache(colPath: string, docs: { ref: DocumentReference; data: () => DocumentData }[]) {
+  const prefix = colPath + '/';
+  for (const key of [...cache.keys()]) {
+    if (key.startsWith(prefix) && !key.slice(prefix.length).includes('/')) cache.delete(key);
+  }
+  for (const d of docs) cache.set(d.ref.path, d.data());
 }
+
+function watch<T>(col: ReturnType<typeof collection>, next: (s: Snapshot<T>) => void, fail: (e: Error) => void) {
+  return onSnapshot(col, { includeMetadataChanges: true }, snap => {
+    // An empty answer from the device cache only means nothing has loaded yet, so it does not replace the copy.
+    if (!snap.metadata.fromCache || !snap.empty) syncCache(col.path, snap.docs);
+    next({
+      items: snap.docs.map(d => ({ id: d.id, ...d.data() }) as T),
+      ready: !snap.metadata.fromCache || !snap.empty || !navigator.onLine,
+      saving: snap.metadata.hasPendingWrites,
+    });
+  }, fail);
+}
+
+/** Undo the most recent change. Returns false when there is nothing left to undo. */
+export async function undo(): Promise<boolean> {
+  const ops = history.pop();
+  if (!ops) return false;
+  await commit(ops, false);
+  return true;
+}
+export const canUndo = () => history.length > 0;
 
 export const watchPages = (uid: string, next: (s: Snapshot<Page>) => void, fail: (e: Error) => void) =>
   watch<Page>(pagesCol(uid), next, fail);
@@ -66,7 +122,8 @@ export const updatePage = (uid: string, id: string, data: Partial<Omit<Page, 'id
 /** Permanent. Reads from the server so no task is left behind. */
 export async function destroyPage(uid: string, id: string) {
   const snap = await getDocsFromServer(tasksCol(uid, id));
-  await commit([...snap.docs.map(d => ({ remove: d.ref })), { remove: pageRef(uid, id) }]);
+  // Not recorded: deleting forever cannot be undone.
+  await commit([...snap.docs.map(d => ({ remove: d.ref })), { remove: pageRef(uid, id) }], false);
 }
 
 export function changeTasks(uid: string, page: string, change: {
