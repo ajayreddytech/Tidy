@@ -21,6 +21,8 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Firebase sign-in handler: always live, never cached.
+  if (url.pathname.startsWith('/__/')) return;
 
   // Pages: network first, so a new deploy shows up at once; the cached shell is the offline fallback.
   if (req.mode === 'navigate' && url.origin === location.origin) {

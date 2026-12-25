@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/__/:path*", "destination": "https://tidy-9c35f.firebaseapp.com/__/:path*" }
+  ]
+}
