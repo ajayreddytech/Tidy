@@ -2,7 +2,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { auth, configured, leave, signIn } from './firebase.ts';
 import { AI_INSTRUCTIONS } from './instructions.ts';
-import { buildTree, flatten, toOutline, toTasks, type Outline, type Task } from './outline.ts';
+import { buildTree, toTasks, type Outline, type Task } from './outline.ts';
 import { PasteDialog, type PasteMode } from './PasteDialog.tsx';
 import {
   canUndo, changeTasks, createPages, destroyPage, newId, undo, updatePage, watchPages, watchTasks, type Page, type Snapshot,
@@ -119,7 +119,7 @@ function Workspace({ user }: { user: User }) {
   const body = error ? <main className="center"><h1>Could not <em>load</em></h1><p className="error">{error}</p></main>
     : !pages.ready ? <main className="center"><p>Loading your pages…</p></main>
     : page ? <PageView key={page.id} uid={uid} page={page} pagesSaving={pages.saving}
-        onNewFrom={makeFrom} onDuplicate={tasks => make([{ name: `${page.name} copy`, tasks }])} onDelete={() => removePage(page)} />
+        onNewFrom={makeFrom} onDelete={() => removePage(page)} />
     : (
       <main className="center">
         <h1>Your first <em>page</em></h1>
@@ -239,16 +239,15 @@ function useOnline() {
   return online;
 }
 
-function PageView({ uid, page, pagesSaving, onNewFrom, onDuplicate, onDelete }: {
+function PageView({ uid, page, pagesSaving, onNewFrom, onDelete }: {
   uid: string; page: Page; pagesSaving: boolean;
-  onNewFrom: (lists: Outline[]) => void; onDuplicate: (tasks: Task[]) => void; onDelete: () => void;
+  onNewFrom: (lists: Outline[]) => void; onDelete: () => void;
 }) {
   const { say, save } = useNotify();
   const online = useOnline();
   const [tasks, setTasks] = useState<Snapshot<Task>>({ items: [], ready: false, saving: false });
   const [error, setError] = useState('');
   const [pasting, setPasting] = useState(false);
-  const [showDone, setShowDone] = useState(false);
   useEffect(() => watchTasks(uid, page.id, setTasks, e => setError(message(e))), [uid, page.id]);
 
   const tree = useMemo(() => buildTree(tasks.items), [tasks.items]);
@@ -266,10 +265,6 @@ function PageView({ uid, page, pagesSaving, onNewFrom, onDuplicate, onDelete }: 
     say(replace ? 'Page replaced.' : `${added.length} ${added.length === 1 ? 'task' : 'tasks'} added.`, () => change({
       set: replace ? before : [], remove: added.map(t => t.id), name: rename && page.name,
     }));
-  };
-  const duplicate = () => {
-    const ids = new Map(tasks.items.map(t => [t.id, newId()]));
-    onDuplicate(tasks.items.map(t => ({ ...t, id: ids.get(t.id)!, parent: t.parent && (ids.get(t.parent) ?? null), done: false })));
   };
   const untick = () => {
     const ticked = tasks.items.filter(t => t.done).map(t => t.id);
@@ -291,11 +286,6 @@ function PageView({ uid, page, pagesSaving, onNewFrom, onDuplicate, onDelete }: 
         <div className="toolbar tools">
           <CopyInstructions iconOnly />
           <button type="button" className="tool" title="Paste AI's answer" aria-label="Paste AI's answer" disabled={!tasks.ready} onClick={() => setPasting(true)}><Icon name="paste" /></button>
-          <button type="button" className="tool" title="Copy this list" aria-label="Copy this list" disabled={!total}
-            onClick={() => copyText(toOutline(page.name, tree)).then(() => say(`Copied ${flatten(tree).length} tasks as text.`), e => say(message(e)))}><Icon name="list" /></button>
-          <button type="button" className="tool" title="Duplicate page" aria-label="Duplicate page" disabled={!tasks.ready} onClick={duplicate}><Icon name="layers" /></button>
-          <button type="button" className="tool" title={showDone ? 'Hide completed' : `Show completed (${done})`} aria-label={showDone ? 'Hide completed' : 'Show completed'}
-            aria-pressed={showDone} disabled={!done} onClick={() => setShowDone(!showDone)}><Icon name={showDone ? 'eyeOff' : 'eye'} /></button>
           <button type="button" className="tool" title="Untick all" aria-label="Untick all" disabled={!done} onClick={untick}><Icon name="undo" /></button>
           <ConfirmButton className="tool danger" label="Delete this page" idle={<Icon name="trash" />} sure="Delete?" onConfirm={onDelete} />
         </div>
@@ -303,7 +293,7 @@ function PageView({ uid, page, pagesSaving, onNewFrom, onDuplicate, onDelete }: 
       {error ? <p className="error" role="alert">{error}</p> : tasks.ready && (
         <>
           {!total && <p className="empty">Begin with one task below.</p>}
-          <TaskList uid={uid} pageId={page.id} tree={tree} showDone={showDone} />
+          <TaskList uid={uid} pageId={page.id} tree={tree} />
         </>
       )}
       {pasting && <PasteDialog pageName={page.name} pageEmpty={!total} onClose={() => setPasting(false)} onUse={onUse} />}

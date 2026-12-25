@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase.ts';
 import type { Task } from './outline.ts';
+import { titleCase } from './text.ts';
 
 export interface Page { id: string; name: string; order: number; deletedAt: number | null }
 export interface Snapshot<T> { items: T[]; ready: boolean; saving: boolean }
@@ -107,17 +108,17 @@ export const watchPages = (uid: string, next: (s: Snapshot<Page>) => void, fail:
 export const watchTasks = (uid: string, page: string, next: (s: Snapshot<Task>) => void, fail: (e: Error) => void) =>
   watch<Task>(tasksCol(uid, page), next, fail);
 
-const taskData = ({ parent, title, done, order }: Task) => ({ parent, title, done, order });
+const taskData = ({ parent, title, done, order }: Task) => ({ parent, title: titleCase(title), done, order });
 
 export function createPages(uid: string, pages: { id: string; name: string; order: number; tasks: Task[] }[]) {
   return commit(pages.flatMap(p => [
-    { set: pageRef(uid, p.id), data: { name: p.name, order: p.order, deletedAt: null } },
+    { set: pageRef(uid, p.id), data: { name: titleCase(p.name), order: p.order, deletedAt: null } },
     ...p.tasks.map(t => ({ set: doc(tasksCol(uid, p.id), t.id), data: taskData(t) })),
   ]));
 }
 
 export const updatePage = (uid: string, id: string, data: Partial<Omit<Page, 'id'>>) =>
-  commit([{ update: pageRef(uid, id), data }]);
+  commit([{ update: pageRef(uid, id), data: data.name === undefined ? data : { ...data, name: titleCase(data.name) } }]);
 
 /** Permanent. Reads from the server so no task is left behind. */
 export async function destroyPage(uid: string, id: string) {
@@ -131,9 +132,9 @@ export function changeTasks(uid: string, page: string, change: {
 }) {
   const at = (id: string) => doc(tasksCol(uid, page), id);
   return commit([
-    ...(change.name === undefined ? [] : [{ update: pageRef(uid, page), data: { name: change.name } }]),
+    ...(change.name === undefined ? [] : [{ update: pageRef(uid, page), data: { name: titleCase(change.name) } }]),
     ...(change.set ?? []).map(t => ({ set: at(t.id), data: taskData(t) })),
-    ...(change.update ?? []).map(u => ({ update: at(u.id), data: u.data })),
+    ...(change.update ?? []).map(u => ({ update: at(u.id), data: u.data.title === undefined ? u.data : { ...u.data, title: titleCase(u.data.title) } })),
     ...(change.remove ?? []).map(id => ({ remove: at(id) })),
   ]);
 }

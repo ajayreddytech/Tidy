@@ -11,7 +11,6 @@ type Zone = 'before' | 'after' | 'inside';
 /** Finished means ticked and every subtask under it is ticked too. Only finished tasks leave the list. */
 const finished = (n: TaskNode): boolean => n.done && n.children.every(finished);
 interface Actions {
-  showDone: boolean;
   adding: string | null;
   setAdding: (id: string | null) => void;
   add: (parent: string | null, title: string) => void;
@@ -23,9 +22,9 @@ interface Actions {
 }
 const ActionsContext = createContext<Actions>(null!);
 
-export function TaskList({ uid, pageId, tree, showDone }: { uid: string; pageId: string; tree: TaskNode[]; showDone: boolean }) {
-  // Finished tasks leave the list unless the user asks to see them.
-  const visibleTop = showDone ? tree : tree.filter(n => !finished(n));
+export function TaskList({ uid, pageId, tree }: { uid: string; pageId: string; tree: TaskNode[] }) {
+  // Finished tasks leave the list.
+  const visibleTop = tree.filter(n => !finished(n));
   const { say, save } = useNotify();
   const [adding, setAdding] = useState<string | null>(null);
   const root = useRef<HTMLUListElement>(null);
@@ -126,7 +125,7 @@ export function TaskList({ uid, pageId, tree, showDone }: { uid: string; pageId:
   };
 
   const actions: Actions = {
-    showDone, adding, setAdding, onGrip, onGripKey,
+    adding, setAdding, onGrip, onGripKey,
     add: (parent, title) => {
       const level = parent ? nodes.get(parent)?.children ?? [] : tree;
       const order = level.reduce((m, n) => Math.max(m, n.order), 0) + 1;
@@ -136,6 +135,12 @@ export function TaskList({ uid, pageId, tree, showDone }: { uid: string; pageId:
     toggle: (node, done) => {
       const set = (value: boolean) => save(changeTasks(uid, pageId, { update: [{ id: node.id, data: { done: value } }] }));
       set(done);
+      const pending = done ? flatten(node.children).filter(n => !n.done).length : 0;
+      if (pending > 0) {
+        say(`“${node.title}” ticked, but ${pending} subtask${pending === 1 ? ' is' : 's are'} still pending. `
+          + 'It will leave the list once every subtask is ticked. Please complete the subtasks first.', () => set(!done));
+        return;
+      }
       say(done ? `“${node.title}” ticked.` : `“${node.title}” unticked.`, () => set(!done));
     },
     remove: node => {
@@ -149,7 +154,7 @@ export function TaskList({ uid, pageId, tree, showDone }: { uid: string; pageId:
   return (
     <ActionsContext value={actions}>
       <div>
-        {tree.length > 0 && !visibleTop.length && <p className="empty">Everything here is ticked off. Show completed to review it.</p>}
+        {tree.length > 0 && !visibleTop.length && <p className="empty">Everything here is ticked off.</p>}
         <ul ref={root}>{visibleTop.map(n => <Node key={n.id} node={n} top />)}</ul>
         <div className="endzone" />
       </div>
@@ -161,7 +166,7 @@ export function TaskList({ uid, pageId, tree, showDone }: { uid: string; pageId:
 function Node({ node, top = false }: { node: TaskNode; top?: boolean }) {
   const a = useContext(ActionsContext);
   const kids = node.children;
-  const visibleKids = a.showDone ? kids : kids.filter(k => !finished(k));
+  const visibleKids = kids.filter(k => !finished(k));
   return (
     <li>
       <div className={'row' + (node.done ? ' done' : '') + (top ? ' top' : '')} data-id={node.id}>
