@@ -116,7 +116,7 @@ h1 .name:focus{box-shadow:0 0 0 1px var(--line-strong);background:var(--card)}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .toolbar.small{gap:6px 18px;margin-top:14px}
 /* Icon-only task actions. Each keeps a title and aria-label, so the name shows on hover. */
-.toolbar.tools{align-items:center;gap:8px;margin-top:18px}
+.toolbar.tools{align-items:center;justify-content:flex-start;gap:8px;margin-top:18px}
 .tool{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--soft);cursor:pointer;transition:border-color .2s,color .2s,background .2s}
 .tool .svg{width:18px;height:18px}
 .tool:hover{border-color:var(--accent);color:var(--ink)}
@@ -165,9 +165,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 @media (hover:none){.page-link .icon{opacity:1}.icon{width:34px;height:34px}.check{width:24px;height:24px}.btn{min-height:44px}.link{padding:8px 0}.subadd input,.newgoal input{font-size:16px}}
 @media (max-width:800px){
   .shell{display:block}
-  .shell>main:not(.center){padding-top:72px}
+  .shell>main:not(.center){padding:28px 20px 40px}
+  .shell>main:not(.center) h1{padding-right:56px}
   .shell>.center{padding-top:25vh}
-  .menu-btn{display:grid;place-items:center;position:fixed;z-index:22;top:calc(env(safe-area-inset-top) + 12px);left:calc(env(safe-area-inset-left) + 12px);width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--shadow)}
+  .menu-btn{display:grid;place-items:center;position:fixed;z-index:22;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--shadow)}
   .side{position:fixed;z-index:21;inset:0 auto 0 0;width:min(300px,84vw);padding-top:calc(env(safe-area-inset-top) + 72px);padding-bottom:calc(env(safe-area-inset-bottom) + 20px);visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility .2s}
   .side.open{visibility:visible;transform:none}
   .scrim{position:fixed;inset:0;z-index:20;background:rgba(20,17,14,.4)}
@@ -205,3 +206,32 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 }
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Phones: smaller type and tighter rows, so the list spreads across the width without crowding. */
+@media (max-width:480px){
+  body{font-size:14px}
+  h1{font-size:34px}
+  .eyebrow{font-size:11px;margin-bottom:6px}
+  .status,.count{font-size:12px}
+  .progress{margin-top:14px}
+  .row{gap:8px;padding:11px 2px 11px 4px}
+  .row.top{padding-top:14px;padding-bottom:14px}
+  .top .title{font-size:17px;line-height:1.3}
+  .sub .title,li.node .sub .title{font-size:14px;line-height:1.35}
+  .cat-meta{font-size:11px}
+  .check{width:22px;height:22px}
+  .handle{width:14px}
+  .icon{width:30px;height:30px}
+  .toolbar.tools{justify-content:flex-start;gap:8px;margin-top:20px}
+  .tool{flex:none;width:40px;height:38px}
+  .newgoal{margin-top:14px;gap:10px}
+  .newgoal input{font-size:17px}
+  .empty{font-size:16px}
+  ul.sub{margin:4px 0 8px 12px;padding-left:8px}
+  .subadd{margin:2px 0 4px 12px;padding:4px 2px;gap:8px}
+  .row{gap:6px}
+  .actions{gap:0}
+  .icon{width:26px}
+  .handle{width:12px}
+  .newgoal{padding-left:4px;padding-right:4px}
+}

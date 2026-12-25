@@ -278,17 +278,17 @@ function PageView({ uid, page, pagesSaving, onNewFrom, onDelete }: {
       <header>
         <p className="eyebrow">Task list</p>
         <h1>Tasks for <EditableText className="name" label="Page name" value={page.name} onSave={name => save(updatePage(uid, page.id, { name }))} /></h1>
-        <div className="progress">
-          <div className="bar"><span style={{ width: total ? `${Math.round(done / total * 100)}%` : 0 }} /></div>
-          <div className="count">{total ? `${done} of ${total} done` : 'Nothing yet'}</div>
-        </div>
-        <p className="status">{!online ? 'Offline. Changes are kept on this device and sync when you reconnect.' : !tasks.ready ? 'Loading…' : tasks.saving || pagesSaving ? 'Saving…' : 'Saved'}</p>
         <div className="toolbar tools">
           <CopyInstructions iconOnly />
           <button type="button" className="tool" title="Paste AI's answer" aria-label="Paste AI's answer" disabled={!tasks.ready} onClick={() => setPasting(true)}><Icon name="paste" /></button>
           <button type="button" className="tool" title="Untick all" aria-label="Untick all" disabled={!done} onClick={untick}><Icon name="undo" /></button>
           <ConfirmButton className="tool danger" label="Delete this page" idle={<Icon name="trash" />} sure="Delete?" onConfirm={onDelete} />
         </div>
+        <div className="progress">
+          <div className="bar"><span style={{ width: total ? `${Math.round(done / total * 100)}%` : 0 }} /></div>
+          <div className="count">{total ? `${done} of ${total} done` : 'Nothing yet'}</div>
+        </div>
+        <p className="status">{!online ? 'Offline. Changes are kept on this device and sync when you reconnect.' : !tasks.ready ? 'Loading…' : tasks.saving || pagesSaving ? 'Saving…' : 'Saved'}</p>
       </header>
       {error ? <p className="error" role="alert">{error}</p> : tasks.ready && (
         <>
