@@ -82,6 +82,7 @@ const paths = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
+  sidebar: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></>,
 };
 export const Icon = ({ name }: { name: keyof typeof paths }) => (
   <svg className="svg" viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>

@@ -7,7 +7,6 @@ import { PasteDialog, type PasteMode } from './PasteDialog.tsx';
 import {
   changeTasks, createPages, destroyPage, newId, updatePage, watchPages, watchTasks, type Page, type Snapshot,
 } from './store.ts';
-import { useInstall } from './install.ts';
 import { ConfirmButton, TaskList } from './TaskList.tsx';
 import { EditableText, Icon, Logo, NotifyProvider, copyText, message, useNotify } from './ui.tsx';
 
@@ -45,7 +44,6 @@ function Gate() {
       <p>Sign in to see your pages on any device.</p>
       <button type="button" className="btn main" onClick={go}>Continue with Google</button>
       {error && <p className="error" role="alert">{error}</p>}
-      <InstallHelp />
     </main>
   );
 }
@@ -61,12 +59,19 @@ const useHash = () => {
 };
 const open = (id: string) => { location.hash = id; };
 
+// On laptops the side list can be hidden. The choice is remembered on this device.
+const SIDE_KEY = 'tidy.sideCollapsed';
+const readCollapsed = () => { try { return localStorage.getItem(SIDE_KEY) === '1'; } catch { return false; } };
+const saveCollapsed = (on: boolean) => { try { localStorage.setItem(SIDE_KEY, on ? '1' : '0'); } catch { /* private mode: keep it for this visit only */ } };
+
 function Workspace({ user }: { user: User }) {
   const uid = user.uid;
   const { say, save } = useNotify();
   const [pages, setPages] = useState<Snapshot<Page>>({ items: [], ready: false, saving: false });
   const [error, setError] = useState('');
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const toggleSide = (on: boolean) => { setCollapsed(on); saveCollapsed(on); };
   const [pasting, setPasting] = useState(false);
   const hash = useHash();
   useEffect(() => watchPages(uid, setPages, e => setError(message(e))), [uid]);
@@ -108,10 +113,12 @@ function Workspace({ user }: { user: User }) {
     );
 
   return (
-    <div className="shell">
+    <div className={'shell' + (collapsed ? ' collapsed' : '')}>
       <button type="button" className="menu-btn" aria-label="Pages" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button>
+      <button type="button" className="expand-btn" aria-label="Show pages" title="Show pages" onClick={() => toggleSide(false)}><Icon name="sidebar" /></button>
       {menu && <div className="scrim" onClick={() => setMenu(false)} />}
       <nav className={'side' + (menu ? ' open' : '')} aria-label="Pages">
+        <button type="button" className="collapse-btn" aria-label="Hide pages" title="Hide pages" onClick={() => toggleSide(true)}><Icon name="sidebar" /></button>
         <Brand compact />
         <p className="eyebrow">Pages</p>
         <ul>
@@ -138,7 +145,6 @@ function Workspace({ user }: { user: User }) {
             </ul>
           </details>
         )}
-        <InstallHelp />
         <div className="account">
           <span>{user.email}</span>
           <button type="button" className="link" onClick={() => leave().catch(e => say(message(e)))}>Sign out</button>
@@ -156,19 +162,6 @@ function Brand({ compact = false }: { compact?: boolean }) {
   ) : (
     <div className="brand-hero"><Logo size={56} /><p className="eyebrow">Tidy</p></div>
   );
-}
-
-/** Offers the install button where the browser allows it, and install steps on iPhone and iPad. */
-function InstallHelp() {
-  const install = useInstall();
-  if (install.standalone) return null;
-  if (install.canPrompt) {
-    return <button type="button" className="btn install" onClick={() => install.prompt()}><Icon name="download" />Install Tidy</button>;
-  }
-  if (install.iosSteps) {
-    return <p className="note install-note">To install Tidy on your iPhone or iPad, tap the Share button in Safari, then Add to Home Screen.</p>;
-  }
-  return null;
 }
 
 function CopyInstructions() {

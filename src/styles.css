@@ -54,7 +54,7 @@ ul.sub{margin:2px 0 6px 30px;padding-left:14px;border-left:1px solid var(--line)
 .title:focus{background:var(--card);box-shadow:0 0 0 1px var(--line)}
 .top .title{font-family:var(--serif);font-size:19px;font-weight:500;letter-spacing:-.005em}
 .sub .title,li.node .sub .title{font-size:15px}
-.row.done .title{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--faint)}
+.row.done .title{color:var(--soft);text-decoration:line-through;text-decoration-color:var(--faint)}
 .row.done .handle{opacity:.2}
 
 .cat-meta{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums;margin-right:2px}
@@ -165,11 +165,16 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .brand-hero{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:18px}
 .brand-hero .eyebrow{margin:0;color:var(--soft)}
 .logo{display:block;flex:none;border-radius:8px}
-.install{margin:14px 0 0;align-self:flex-start;background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
-.install:hover{border-color:var(--accent)}
-.side .install{margin:0 10px 12px;align-self:auto}
-.install-note{margin-top:16px;max-width:36ch}
-.side .install-note{padding:0 10px;margin:0 0 12px}
+/* Laptop: the side list can be hidden to give the page full width. Phones keep the menu drawer. */
+.collapse-btn,.expand-btn{display:none}
+@media (min-width:801px){
+  .collapse-btn{display:grid;place-items:center;position:absolute;top:14px;right:12px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--faint);cursor:pointer}
+  .collapse-btn:hover{background:var(--line);color:var(--ink)}
+  .collapse-btn .svg,.expand-btn .svg{width:18px;height:18px}
+  .shell.collapsed{grid-template-columns:minmax(0,1fr)}
+  .shell.collapsed .side{display:none}
+  .shell.collapsed .expand-btn{display:grid;place-items:center;position:fixed;z-index:22;top:12px;left:12px;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--shadow)}
+}
 
 /* Phones: a native app feel. Inputs never trigger iOS zoom, and dialogs rise from the bottom. */
 @media (max-width:600px){

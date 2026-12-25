@@ -10,7 +10,7 @@
 
 ## Install on your phone
 
-- **Android (Chrome):** tap **Install Tidy** in the side menu.
+- **Android (Chrome):** open the browser menu (⋮), then tap **Install app** or **Add to Home screen**.
 - **iPhone (Safari):** tap **Share**, then **Add to Home Screen**.
 
 ## Built with

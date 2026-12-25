@@ -12,6 +12,7 @@ interface Actions {
   setAdding: (id: string | null) => void;
   add: (parent: string | null, title: string) => void;
   edit: (id: string, data: Partial<Omit<Task, 'id'>>) => void;
+  toggle: (node: TaskNode, done: boolean) => void;
   remove: (node: TaskNode) => void;
   onGrip: (e: PointerEvent, id: string) => void;
   onGripKey: (e: KeyboardEvent, id: string) => void;
@@ -126,6 +127,11 @@ export function TaskList({ uid, pageId, tree }: { uid: string; pageId: string; t
       save(changeTasks(uid, pageId, { set: [{ id: newId(), parent, title, done: false, order }] }));
     },
     edit: (id, data) => save(changeTasks(uid, pageId, { update: [{ id, data }] })),
+    toggle: (node, done) => {
+      const set = (value: boolean) => save(changeTasks(uid, pageId, { update: [{ id: node.id, data: { done: value } }] }));
+      set(done);
+      say(done ? `“${node.title}” ticked.` : `“${node.title}” unticked.`, () => set(!done));
+    },
     remove: node => {
       const gone = flatten([node]);
       save(changeTasks(uid, pageId, { remove: gone.map(n => n.id) }));
@@ -157,7 +163,7 @@ function Node({ node, top = false }: { node: TaskNode; top?: boolean }) {
           <svg viewBox="0 0 10 14" aria-hidden="true">{[2, 7, 12].flatMap(y => [2, 8].map(x => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" />))}</svg>
         </button>
         <input type="checkbox" className="check" aria-label={`Done: ${node.title}`} checked={node.done}
-          onChange={e => a.edit(node.id, { done: e.target.checked })} />
+          onChange={e => a.toggle(node, e.target.checked)} />
         <EditableText className="title" label="Task name" value={node.title} onSave={title => a.edit(node.id, { title })} />
         {kids.length > 0 && <span className="cat-meta">{kids.filter(k => k.done).length}/{kids.length}</span>}
         <div className="actions">
