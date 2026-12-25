@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import {
-  GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential, signInWithPopup, signOut,
+  GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential, signInWithPopup, signInWithRedirect, signOut,
 } from 'firebase/auth';
 import {
   clearIndexedDbPersistence, connectFirestoreEmulator, initializeFirestore, persistentLocalCache,
@@ -45,7 +45,16 @@ export async function signIn() {
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  await signInWithPopup(auth, provider);
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (e) {
+    // A blocked pop-up (common with extensions or strict browser settings): sign in on the page itself instead.
+    if (String((e as { code?: string })?.code ?? '').includes('popup-blocked')) {
+      await signInWithRedirect(auth, provider);
+      return;
+    }
+    throw e;
+  }
 }
 
 /** Sign out and remove this device's copy, but never while changes are still unsent. */
